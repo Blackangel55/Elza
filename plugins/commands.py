@@ -26,6 +26,19 @@ logging.basicConfig(level=logging.ERROR)
 logger = logging.getLogger(__name__)
 
 
+import time as _tm
+_NEXT_SEND = {}       
+_NOTICE_UNTIL = {}    
+
+
+async def _pace_user(user_id, gap=1.0):
+    now = _tm.monotonic()
+    t = max(now, _NEXT_SEND.get(user_id, 0.0))
+    _NEXT_SEND[user_id] = t + gap
+    if t > now:
+        await asyncio.sleep(t - now)
+
+
 TIMEZONE = "Asia/Kolkata"
 BATCH_FILES = {}
 
@@ -386,6 +399,7 @@ async def _start_impl(client, message):
         btn = [
             [InlineKeyboardButton('𝖴𝗉𝖽𝖺𝗍𝖾 𝖢𝗁𝖺𝗇𝗇𝖾𝗅', url=UPDATE_CHANNEL_LNK)]
         ]
+    await _pace_user(message.from_user.id)
     msg = await client.send_cached_media(
         chat_id=message.from_user.id,
         file_id=file_id,
@@ -393,10 +407,15 @@ async def _start_impl(client, message):
         protect_content=settings.get('file_secure', PROTECT_CONTENT),
         reply_markup=InlineKeyboardMarkup(btn)
     )
-    k = await msg.reply(f"<b>♻️ ꜰᴏʀᴡᴀʀᴅ ᴛʜᴇ ꜰɪʟᴇ ᴛᴏ ᴀɴʏᴡʜᴇʀᴇ. ᴛʜɪꜱ ꜰɪʟᴇ ᴡɪʟʟ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀꜰᴛᴇʀ {get_time(DELETE_TIME)}\n♻️ഫയൽ എവിടെയെങ്കിലും ഫോർവേഡ് ചെയ്ത് വെക്കുക. ഫയൽ തനിയെ {get_time(DELETE_TIME)} ശേഷം ഡിലീറ്റ് ആവും.</b>", quote=True)     
+    k = None
+    _now = _tm.monotonic()
+    if _NOTICE_UNTIL.get(message.from_user.id, 0) <= _now:
+        k = await msg.reply(f"<b>♻️ ꜰᴏʀᴡᴀʀᴅ ᴛʜᴇ ꜰɪʟᴇ ᴛᴏ ᴀɴʏᴡʜᴇʀᴇ. ᴛʜɪꜱ ꜰɪʟᴇ ᴡɪʟʟ ᴀᴜᴛᴏ ᴅᴇʟᴇᴛᴇ ᴀꜰᴛᴇʀ {get_time(DELETE_TIME)}\n♻️ഫയൽ എവിടെയെങ്കിലും ഫോർവേഡ് ചെയ്ത് വെക്കുക. ഫയൽ തനിയെ {get_time(DELETE_TIME)} ശേഷം ഡിലീറ്റ് ആവും.</b>", quote=True)
+        _NOTICE_UNTIL[message.from_user.id] = _now + DELETE_TIME
     await asyncio.sleep(DELETE_TIME)
     await msg.delete()
-    await k.edit_text("<b>ʏᴏᴜʀ ᴠɪᴅᴇᴏ / ꜰɪʟᴇ ɪꜱ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴅᴇʟᴇᴛᴇᴅ !!</b>")
+    if k:
+        await k.edit_text("<b>ʏᴏᴜʀ ᴠɪᴅᴇᴏ / ꜰɪʟᴇ ɪꜱ ꜱᴜᴄᴄᴇꜱꜱꜰᴜʟʟʏ ᴅᴇʟᴇᴛᴇᴅ !!</b>")
     return
 
 @Client.on_message(filters.command('logs') & filters.user(ADMINS))
