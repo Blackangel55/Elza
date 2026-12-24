@@ -44,6 +44,7 @@
 * `DATABASE_URI2`: Your Second MongoDB URL (Optional - Add This If You Set MULTIPLE_DB True.).
 * `LOG_CHANNEL` : A Channel To Log The Activities Of Bot. Add Channel Id And Make Sure Bot Is An Admin In The Channel.
 * `SUPPORT_GROUP`: Add Your Support Group Id In This Veriable.
+* `WEBAPP_URL`: Optional HTTPS address of the Mini App. Default is `https://<FQDN>/webapp`. Send /webapp to the bot to open it.
 * `FQDN`: Make A Veriable On Your Deploying Plartform AndAdd You Deployed Bot App Link
 * `AUTH_CHANNEL`: ID of force subscribe channels (Multiple channels can be used separated by space)
 * `CHANNELS`: Username or ID of your files channels (Multiple channels can be used separated by space)
