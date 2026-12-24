@@ -253,8 +253,8 @@ $('more').onclick = load;
 
 const filterOptions = {  // keys must match FILTERS in webapp/api.py
   lang: [['english','English'],['hindi','Hindi'],['malayalam','Malayalam'],['tamil','Tamil'],
-         ['telugu','Telugu'],['kannada','Kannada'],['bengali','Bengali'],['marathi','Marathi']],
-  quality: [['360p','360p'],['480p','480p'],['720p','720p'],['1080p','1080p'],['4k','4K']],
+         ['telugu','Telugu'],['kannada','Kannada'],['dual','Dual'],['multi','Multi']],
+  quality: [['360p','360p'],['480p','480p'],['720p','720p'],['1080p','1080p'],['2k','2K'],['4k','4K']],
   season: Array.from({length: 10}, (_, i) => [String(i + 1), 'S' + (i + 1)])
 };
 const filters = {lang: new Set(), quality: new Set(), season: new Set()};
