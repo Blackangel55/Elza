@@ -8,7 +8,7 @@ from urllib.parse import parse_qsl
 from aiohttp import web
 from pyrogram.errors import PeerIdInvalid, UserIsBlocked, InputUserDeactivated
 
-from info import BOT_TOKEN, FQDN, MULTIPLE_DB, DELETE_TIME, LOG_CHANNEL
+from info import ADMINS, BOT_TOKEN, FQDN, MULTIPLE_DB, DELETE_TIME, LOG_CHANNEL
 from Script import script
 from utils import temp, get_size, get_time
 from Lucia.Bot import SilentX
@@ -32,6 +32,36 @@ _tokens = OrderedDict()        # opaque id -> (user_id, file_id)
 _hits = defaultdict(deque)     # (user_id, action) -> timestamps
 _busy = set()
 _recent = {}                   # (user_id, file_id) -> last delivery time
+_usage = {}                    # user_id -> {"name": str, "events": [(ts, field, amount)]}
+_USAGE_WINDOW = 24 * 60 * 60   # admin stats cover the last 24 hours; older data is dropped
+
+
+def _prune_usage(now):
+    cutoff = now - _USAGE_WINDOW
+    for uid in list(_usage):
+        events = [e for e in _usage[uid]["events"] if e[0] >= cutoff]
+        if events:
+            _usage[uid]["events"] = events
+        else:
+            del _usage[uid]
+
+
+def record_usage(user, field, amount=1):
+    """Count web app activity in memory for the admin stats view. Nothing is
+    stored in MongoDB; entries older than 24 hours are cleared automatically,
+    and a restart/redeploy wipes the cache. Best effort: a stats failure must
+    never break the request that triggered it."""
+    try:
+        now = time.time()
+        entry = _usage.setdefault(user["id"], {"name": "", "events": []})
+        entry["name"] = user.get("first_name", "") or entry["name"]
+        cutoff = now - _USAGE_WINDOW
+        entry["events"] = [e for e in entry["events"] if e[0] >= cutoff]
+        entry["events"].append((now, field, amount))
+        if len(_usage) > 5000:  # keep memory bounded even if stats are never viewed
+            _prune_usage(now)
+    except Exception:
+        logger.exception("Recording web app usage failed")
 
 
 def validate_init_data(init_data):
@@ -98,8 +128,42 @@ async def auth(request):
     user, error = authenticate(request, "auth", 20)
     if error:
         return error
+    record_usage(user, "opens")
     keys = ("id", "first_name", "last_name", "username", "photo_url")
-    return web.json_response({"ok": True, "user": {k: user.get(k) for k in keys}})
+    return web.json_response({"ok": True, "admin": user["id"] in ADMINS,
+                              "user": {k: user.get(k) for k in keys}})
+
+
+@routes.get("/api/admin/stats")
+async def admin_stats(request):
+    user, error = authenticate(request, "admin", 30)
+    if error:
+        return error
+    if user["id"] not in ADMINS:
+        return fail("forbidden", 403)
+    now = time.time()
+    _prune_usage(now)  # drop anything older than 24 hours before counting
+    # Start of today in IST (UTC+5:30, no DST) as epoch seconds.
+    day_start = (int(now) + 19800) // 86400 * 86400 - 19800
+    totals = {"opens": 0, "searches": 0, "files": 0}
+    active_today = 0
+    per_user = []
+    for uid, entry in _usage.items():
+        counts = {"opens": 0, "searches": 0, "files": 0}
+        for ts, field, amount in entry["events"]:
+            counts[field] += amount
+            totals[field] += amount
+        if entry["events"] and entry["events"][-1][0] >= day_start:
+            active_today += 1
+        per_user.append((entry["name"] or uid, counts))
+    per_user.sort(key=lambda item: item[1]["files"], reverse=True)
+    return web.json_response({"ok": True, "stats": {
+        "users": len(_usage),
+        "active_today": active_today,
+        **totals,
+        "top_users": [{"name": name, "files": c["files"], "searches": c["searches"]}
+                      for name, c in per_user[:5]],
+    }})
 
 
 def search_patterns(query):
@@ -157,6 +221,7 @@ async def search(request):
                   if key in options]
         if chosen:
             conditions.append({"file_name": re.compile("|".join(chosen), re.IGNORECASE)})
+    record_usage(user, "searches")
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
         # offset is "n" per database, e.g. "30,0"
@@ -216,6 +281,7 @@ async def get_file(request):
         return fail("send", 502)
     else:
         _recent[key] = time.monotonic()
+        record_usage(user, "files")
         _schedule(after_send(user, message))
         return web.json_response({"ok": True})
     finally:
@@ -300,6 +366,7 @@ async def send_selected(request):
     finally:
         _busy.discard(lock)
         if messages:
+            record_usage(user, "files", len(messages))
             _schedule(after_send(user, *messages))
 
 

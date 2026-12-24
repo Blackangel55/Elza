@@ -21,8 +21,9 @@ header{display:flex;align-items:center;gap:12px;padding:12px 2px}
 header>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--btn);color:var(--btntext)}
 h1{font-size:18px;line-height:1.25}header p,small{color:var(--muted);font-size:13px}
 header>div{min-width:0}
-.themeWrap{position:relative;margin-left:auto;flex:none}
-#themeBtn{width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;background:var(--alt);color:var(--text)}
+.headerBtns{margin-left:auto;display:flex;gap:8px;flex:none}
+.themeWrap{position:relative}
+#themeBtn,#statsBtn{width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;background:var(--alt);color:var(--text)}
 #themeMenu{position:absolute;right:0;top:calc(100% + 6px);z-index:4;min-width:196px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 10px 28px rgba(0,0,0,.22)}
 #themeMenu button{width:100%;justify-content:space-between;background:none;color:var(--text);font-weight:500;padding:10px 12px;border-radius:9px}
 #themeMenu button:active{transform:none;background:var(--alt)}
@@ -47,6 +48,16 @@ button:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--
 .chip[aria-pressed=true]{background:var(--btn);color:var(--btntext);border-color:var(--btn)}
 .ffoot{display:flex;align-items:center;gap:8px;margin-top:4px}
 #filterApply{flex:1;min-height:44px}
+#statsPanel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:8px;animation:in .25s both}
+.statCaption{color:var(--muted);font-size:12px;margin-bottom:10px}
+.statGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.stat{background:var(--alt);border-radius:12px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px}
+.stat span{color:var(--muted);font-size:12px}
+.statTopTitle{font-weight:600;font-size:13px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:14px 0 8px}
+.topRow{display:flex;justify-content:space-between;gap:8px;padding:6px 2px}
+.topRow b{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.topRow span{color:var(--muted);font-size:13px;white-space:nowrap}
 .search:focus-within{border-color:var(--accent)}
 #q{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px;padding:11px 0}
 #q::-webkit-search-cancel-button{display:none}
@@ -85,12 +96,15 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
 <main>
  <header><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6h6l2 2h10v4M3 18h8"/><circle cx="16" cy="16" r="3"/><path d="M18.5 18.5L21 21"/></svg></span>
   <div><h1>File Library</h1><p>Find your files instantly</p></div>
-  <div class="themeWrap">
+  <div class="headerBtns">
+   <button id="statsBtn" type="button" aria-expanded="false" aria-label="Admin stats" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M11 20V6M17 20v-9M3 20h18"/></svg></button>
+   <div class="themeWrap">
    <button id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg></button>
    <div id="themeMenu" role="menu" hidden>
     <button type="button" role="menuitemradio" data-mode="auto" aria-checked="true">Auto (Telegram)<span class="tick">✓</span></button>
     <button type="button" role="menuitemradio" data-mode="light" aria-checked="false">Light<span class="tick">✓</span></button>
     <button type="button" role="menuitemradio" data-mode="dark" aria-checked="false">Dark<span class="tick">✓</span></button>
+   </div>
    </div>
   </div></header>
  <div class="searchRow">
@@ -105,6 +119,18 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
   <div class="fgroup"><p>Quality</p><div class="chips" data-group="quality"></div></div>
   <div class="fgroup"><p>Season</p><div class="chips" data-group="season"></div></div>
   <div class="ffoot"><button id="filterClear" type="button" class="plain">Clear all</button><button id="filterApply" type="button">Show results</button></div>
+ </div>
+ <div id="statsPanel" hidden>
+  <p class="statCaption">Last 24 hours • clears automatically</p>
+  <div class="statGrid">
+   <div class="stat"><b id="stUsers">–</b><span>Users</span></div>
+   <div class="stat"><b id="stToday">–</b><span>Active today</span></div>
+   <div class="stat"><b id="stOpens">–</b><span>Opens</span></div>
+   <div class="stat"><b id="stSearches">–</b><span>Searches</span></div>
+   <div class="stat"><b id="stFiles">–</b><span>Files sent</span></div>
+  </div>
+  <p class="statTopTitle">Top users</p>
+  <div id="stTop"></div>
  </div>
  <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
  <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
@@ -316,6 +342,37 @@ $('filterClear').onclick = () => {
   refreshFilterBadge();
 };
 
+$('statsBtn').onclick = async () => {  // button only appears for admins (see /api/auth)
+  const panel = $('statsPanel');
+  if (!panel.hidden) {
+    panel.hidden = true;
+    $('statsBtn').setAttribute('aria-expanded', 'false');
+    return;
+  }
+  panel.hidden = false;
+  $('statsBtn').setAttribute('aria-expanded', 'true');
+  try {
+    const {stats} = await api('/api/admin/stats');
+    $('stUsers').textContent = stats.users;
+    $('stToday').textContent = stats.active_today;
+    $('stOpens').textContent = stats.opens;
+    $('stSearches').textContent = stats.searches;
+    $('stFiles').textContent = stats.files;
+    const top = $('stTop');
+    top.textContent = '';
+    if (!stats.top_users.length) top.textContent = 'No usage recorded yet.';
+    stats.top_users.forEach(u => {
+      const row = document.createElement('div'); row.className = 'topRow';
+      const name = document.createElement('b'); name.textContent = u.name;
+      const nums = document.createElement('span');
+      nums.textContent = `${u.files} files • ${u.searches} searches`;
+      row.append(name, nums); top.append(row);
+    });
+  } catch (e) {
+    toast('Could not load stats. Try again.');
+  }
+};
+
 const selected = new Set();  // keeps selection order, survives new searches
 let sending = false;
 
@@ -416,7 +473,9 @@ if (!tg.initData) {
   $('q').disabled = $('go').disabled = true;
   status('Open this page from the bot in Telegram.', 'Open in Telegram');
 } else {
-  api('/api/auth', {method: 'POST'}).catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
+  api('/api/auth', {method: 'POST'})
+    .then(data => { if (data.admin) $('statsBtn').hidden = false; })
+    .catch(e => toast(messages[e.error] || 'Could not connect. Try again.'));
 }
 </script>
 </body>
