@@ -18,6 +18,7 @@ from pyrogram.errors import FloodWait, ChatAdminRequired
 from pyrogram.types import *
 from database.ia_filterdb import *
 from database.users_chats_db import db
+from webapp.filters import webapp_request
 from info import *
 from utils import *
 
@@ -28,7 +29,7 @@ logger = logging.getLogger(__name__)
 TIMEZONE = "Asia/Kolkata"
 BATCH_FILES = {}
 
-@Client.on_message(filters.command("start") & filters.incoming)
+@Client.on_message(filters.command("start") & filters.incoming & ~webapp_request)
 async def start(client, message):
     # Wrapper: log crashes and tell the user, instead of staying silent.
     try:

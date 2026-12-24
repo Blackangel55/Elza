@@ -5,13 +5,11 @@ from info import AUTH_CHANNEL, AUTH_REQ_CHANNEL
 from utils import temp, get_settings, is_subscribed, is_req_subscribed
 from database.users_chats_db import db
 from webapp.api import WEBAPP_URL
+from webapp.filters import webapp_request
 
 
-@Client.on_message(filters.private & filters.incoming & filters.command(["start", "webapp"]), group=-1)
+@Client.on_message(filters.private & filters.incoming & webapp_request, group=-1)
 async def open_webapp(client, message):
-    command = message.command
-    if command[0].lower() == "start" and command[1:] != ["webapp"]:
-        return  # every other /start is handled by commands.py
     user = message.from_user
     if user.id in temp.BANNED_USERS:
         return
@@ -32,4 +30,3 @@ async def open_webapp(client, message):
             else "You're all set. Open File Search to get your files.")
     buttons.append([InlineKeyboardButton("🔎 Open File Search", web_app=WebAppInfo(url=WEBAPP_URL))])
     await message.reply_text(text, reply_markup=InlineKeyboardMarkup(buttons))
-    message.stop_propagation()
