@@ -8,6 +8,10 @@
 <style>
 :root{--bg:var(--tg-theme-bg-color,#fff);--alt:var(--tg-theme-secondary-bg-color,#f0f2f5);--card:var(--tg-theme-section-bg-color,var(--bg));--line:var(--tg-theme-section-separator-color,#dfe3e8);--text:var(--tg-theme-text-color,#111);--muted:var(--tg-theme-hint-color,#707b84);--btn:var(--tg-theme-button-color,#2481cc);--btntext:var(--tg-theme-button-text-color,#fff);--accent:var(--tg-theme-accent-text-color,var(--btn));--link:var(--tg-theme-link-color,var(--btn));color-scheme:light}
 :root[data-theme=dark]{--bg:var(--tg-theme-bg-color,#17212b);--alt:var(--tg-theme-secondary-bg-color,#232e3c);--line:var(--tg-theme-section-separator-color,#303d4b);--text:var(--tg-theme-text-color,#f5f5f5);--muted:var(--tg-theme-hint-color,#8a99a8);color-scheme:dark}
+/* Forced Light/Dark: fixed surfaces, but buttons/links keep the user's Telegram accent.
+   These must stay after the auto rules above (same specificity, source order wins). */
+:root[data-theme-mode=light]{--bg:#fff;--alt:#f0f2f5;--card:#fff;--line:#dfe3e8;--text:#111;--muted:#707b84;color-scheme:light}
+:root[data-theme-mode=dark]{--bg:#17212b;--alt:#232e3c;--card:#17212b;--line:#303d4b;--text:#f5f5f5;--muted:#8a99a8;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:var(--tg-viewport-stable-height,100vh);overflow-x:hidden;
  padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 12px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
@@ -16,6 +20,15 @@ svg{width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:
 header{display:flex;align-items:center;gap:12px;padding:12px 2px}
 header>span{display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--btn);color:var(--btntext)}
 h1{font-size:18px;line-height:1.25}header p,small{color:var(--muted);font-size:13px}
+header>div{min-width:0}
+.themeWrap{position:relative;margin-left:auto;flex:none}
+#themeBtn{width:40px;height:40px;min-height:40px;padding:0;border-radius:12px;background:var(--alt);color:var(--text)}
+#themeMenu{position:absolute;right:0;top:calc(100% + 6px);z-index:4;min-width:196px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:6px;box-shadow:0 10px 28px rgba(0,0,0,.22)}
+#themeMenu button{width:100%;justify-content:space-between;background:none;color:var(--text);font-weight:500;padding:10px 12px;border-radius:9px}
+#themeMenu button:active{transform:none;background:var(--alt)}
+#themeMenu .tick{opacity:0;color:var(--accent);font-weight:700}
+#themeMenu button[aria-checked=true]{font-weight:700}
+#themeMenu button[aria-checked=true] .tick{opacity:1}
 button{display:inline-flex;align-items:center;justify-content:center;gap:6px;font:600 14px system-ui,sans-serif;border:0;border-radius:10px;min-height:40px;padding:8px 14px;background:var(--btn);color:var(--btntext);cursor:pointer;transition:transform .15s,opacity .2s}
 button:active{transform:scale(.96)}button:disabled{opacity:.55}
 button.plain{background:none;color:var(--link);padding:6px 8px}
@@ -58,7 +71,15 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
 <body>
 <main>
  <header><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18V6h6l2 2h10v4M3 18h8"/><circle cx="16" cy="16" r="3"/><path d="M18.5 18.5L21 21"/></svg></span>
-  <div><h1>File Library</h1><p>Find your files instantly</p></div></header>
+  <div><h1>File Library</h1><p>Find your files instantly</p></div>
+  <div class="themeWrap">
+   <button id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="Theme"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" stroke="none"/></svg></button>
+   <div id="themeMenu" role="menu" hidden>
+    <button type="button" role="menuitemradio" data-mode="auto" aria-checked="true">Auto (Telegram)<span class="tick">✓</span></button>
+    <button type="button" role="menuitemradio" data-mode="light" aria-checked="false">Light<span class="tick">✓</span></button>
+    <button type="button" role="menuitemradio" data-mode="dark" aria-checked="false">Dark<span class="tick">✓</span></button>
+   </div>
+  </div></header>
  <form id="form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
   <input id="q" type="search" placeholder="Search files by name..." maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
   <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
@@ -78,12 +99,53 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
 const tg = window.Telegram.WebApp, $ = id => document.getElementById(id);
 tg.ready(); tg.expand();
 
-function setTheme(){
-  document.documentElement.dataset.theme = tg.colorScheme || 'light';  // picks fallbacks; Telegram updates its own CSS variables
-  if (tg.isVersionAtLeast('6.1')) { tg.setHeaderColor('bg_color'); tg.setBackgroundColor('bg_color'); }
+const themeModes = ['auto', 'light', 'dark'];
+let themeMode = 'auto';  // auto = follow the user's Telegram theme
+try {
+  const saved = localStorage.getItem('elza-theme');
+  if (themeModes.includes(saved)) themeMode = saved;
+} catch (e) {}
+
+function applyTheme(){
+  const root = document.documentElement;
+  const effective = themeMode === 'auto' ? (tg.colorScheme || 'light') : themeMode;
+  root.dataset.themeMode = themeMode;
+  root.dataset.theme = effective;  // picks fallbacks; Telegram updates its own CSS variables
+  if (tg.isVersionAtLeast('6.1')) {
+    // Hex header colours need 6.9+; older clients only accept the theme keys.
+    const header = themeMode === 'auto' || !tg.isVersionAtLeast('6.9')
+      ? 'bg_color' : (effective === 'dark' ? '#17212b' : '#ffffff');
+    try { tg.setHeaderColor(header); tg.setBackgroundColor(header); } catch (e) {}
+  }
+  document.querySelectorAll('#themeMenu button').forEach(b =>
+    b.setAttribute('aria-checked', b.dataset.mode === themeMode ? 'true' : 'false'));
 }
-setTheme();
-tg.onEvent('themeChanged', setTheme);
+applyTheme();
+tg.onEvent('themeChanged', () => { if (themeMode === 'auto') applyTheme(); });
+
+const themeBtn = $('themeBtn'), themeMenu = $('themeMenu');
+function closeThemeMenu(){
+  themeMenu.hidden = true;
+  themeBtn.setAttribute('aria-expanded', 'false');
+}
+themeBtn.onclick = event => {
+  event.stopPropagation();
+  const open = themeMenu.hidden;
+  themeMenu.hidden = !open;
+  themeBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+};
+themeMenu.querySelectorAll('button').forEach(b => b.onclick = () => {
+  themeMode = b.dataset.mode;
+  try { localStorage.setItem('elza-theme', themeMode); } catch (e) {}
+  applyTheme();
+  closeThemeMenu();
+});
+document.addEventListener('click', event => {
+  if (!themeMenu.hidden && !event.target.closest('.themeWrap')) closeThemeMenu();
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') closeThemeMenu();
+});
 
 const messages = {
   auth: 'Session expired. Close this window and open it again from Telegram.',
