@@ -115,6 +115,36 @@ def search_patterns(query):
     return patterns
 
 
+# Search filters: group -> option key -> regex matched against the file name.
+# The client only sends keys (e.g. ?lang=hindi,malayalam&quality=1080p&season=1),
+# so no user input ever reaches the regex. Options inside a group are OR-ed,
+# groups are AND-ed with each other and with the search words.
+FILTERS = {
+    "lang": {
+        "english": r"(?<![a-z])(english|eng)(?![a-z])",
+        "hindi": r"(?<![a-z])(hindi|hin)(?![a-z])",
+        "malayalam": r"(?<![a-z])(malayalam|mal)(?![a-z])",
+        "tamil": r"(?<![a-z])(tamil|tam)(?![a-z])",
+        "telugu": r"(?<![a-z])(telugu|tel)(?![a-z])",
+        "kannada": r"(?<![a-z])kannada(?![a-z])",
+        "bengali": r"(?<![a-z])bengali(?![a-z])",
+        "marathi": r"(?<![a-z])marathi(?![a-z])",
+    },
+    "quality": {
+        "360p": r"(?<![0-9])360p",
+        "480p": r"(?<![0-9])480p",
+        "720p": r"(?<![0-9])720p",
+        "1080p": r"(?<![0-9])1080p",
+        "4k": r"(?<![a-z0-9])(2160p|4k|uhd)(?![a-z0-9])",
+    },
+    "season": {
+        # S01, S1E5, Season 1, Season.01 -- but S10 must not match season 1.
+        str(n): rf"(?<![a-z0-9])(s0?{n}(?![0-9])|season[\W_]*0?{n}(?![0-9]))"
+        for n in range(1, 11)
+    },
+}
+
+
 @routes.get("/api/search")
 async def search(request):
     user, error = authenticate(request, "search", 40)
@@ -128,6 +158,11 @@ async def search(request):
     conditions = [{"file_name": re.compile(p, re.IGNORECASE)} for p in search_patterns(query)]
     if not conditions:
         return web.json_response({"ok": True, "results": []})
+    for group, options in FILTERS.items():
+        chosen = [options[key] for key in request.query.get(group, "").split(",")
+                  if key in options]
+        if chosen:
+            conditions.append({"file_name": re.compile("|".join(chosen), re.IGNORECASE)})
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
         # offset is "n" per database, e.g. "30,0"

@@ -34,6 +34,19 @@ button:active{transform:scale(.96)}button:disabled{opacity:.55}
 button.plain{background:none;color:var(--link);padding:6px 8px}
 button:focus-visible,input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .search{display:flex;align-items:center;gap:8px;background:var(--alt);border:1.5px solid transparent;border-radius:14px;padding:3px 4px 3px 12px;color:var(--muted);transition:border-color .2s}
+.searchRow{display:flex;gap:8px;align-items:stretch}
+.searchRow .search{flex:1;min-width:0}
+#filterBtn{position:relative;width:48px;flex:none;border-radius:14px;background:var(--alt);color:var(--text);padding:0}
+#filterBtn.on{color:var(--accent)}
+#filterBadge{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--btn);color:var(--btntext);font-size:12px;font-weight:700;display:grid;place-items:center}
+#filterPanel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-top:8px;animation:in .25s both}
+.fgroup{margin-bottom:12px}
+.fgroup p{font-weight:600;font-size:13px;color:var(--muted);margin-bottom:8px;text-transform:uppercase;letter-spacing:.04em}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;padding:6px 14px;border-radius:18px;background:var(--alt);color:var(--text);font-weight:500;border:1.5px solid transparent}
+.chip[aria-pressed=true]{background:var(--btn);color:var(--btntext);border-color:var(--btn)}
+.ffoot{display:flex;align-items:center;gap:8px;margin-top:4px}
+#filterApply{flex:1;min-height:44px}
 .search:focus-within{border-color:var(--accent)}
 #q{flex:1;min-width:0;border:0;outline:0;background:none;color:var(--text);font-size:16px;padding:11px 0}
 #q::-webkit-search-cancel-button{display:none}
@@ -80,10 +93,19 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
     <button type="button" role="menuitemradio" data-mode="dark" aria-checked="false">Dark<span class="tick">✓</span></button>
    </div>
   </div></header>
- <form id="form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
-  <input id="q" type="search" placeholder="Search files by name..." maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
-  <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
-  <button id="go">Search</button></form>
+ <div class="searchRow">
+  <form id="form" class="search" role="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+   <input id="q" type="search" placeholder="Search files by name..." maxlength="64" autocomplete="off" enterkeyhint="search" aria-label="Search files">
+   <button id="x" type="button" class="plain" aria-label="Clear search" hidden>✕</button>
+   <button id="go">Search</button></form>
+  <button id="filterBtn" type="button" aria-expanded="false" aria-label="Filters"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18l-7 8v6l-4-2v-4z"/></svg><span id="filterBadge" hidden></span></button>
+ </div>
+ <div id="filterPanel" hidden>
+  <div class="fgroup"><p>Language</p><div class="chips" data-group="lang"></div></div>
+  <div class="fgroup"><p>Quality</p><div class="chips" data-group="quality"></div></div>
+  <div class="fgroup"><p>Season</p><div class="chips" data-group="season"></div></div>
+  <div class="ffoot"><button id="filterClear" type="button" class="plain">Clear all</button><button id="filterApply" type="button">Show results</button></div>
+ </div>
  <div id="status" aria-live="polite"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><b></b><span></span></div>
  <div id="skeleton" aria-hidden="true" hidden><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
  <ul id="list"></ul>
@@ -200,13 +222,13 @@ async function load(){
   if (first) { status('Searching…'); $('skeleton').hidden = false; }
   else $('more').textContent = 'Loading…';
   try {
-    const data = await api('/api/search?q=' + encodeURIComponent(query) + (next ? '&offset=' + next : ''));
+    const data = await api('/api/search?q=' + encodeURIComponent(query) + filterParams() + (next ? '&offset=' + next : ''));
     if (mine !== run) return;
     data.results.forEach(add);
     next = data.next || '';
     const n = $('list').children.length;
     if (n) status(`${n}${next ? '+' : ''} file${n === 1 ? '' : 's'} found`);
-    else status('Try another filename.', 'No files found');
+    else status(filterCount() ? 'Try another filename, or remove some filters.' : 'Try another filename.', 'No files found');
     $('more').hidden = !next;
   } catch (e) {
     if (mine !== run) return;
@@ -228,6 +250,71 @@ $('form').onsubmit = event => {
   load();
 };
 $('more').onclick = load;
+
+const filterOptions = {  // keys must match FILTERS in webapp/api.py
+  lang: [['english','English'],['hindi','Hindi'],['malayalam','Malayalam'],['tamil','Tamil'],
+         ['telugu','Telugu'],['kannada','Kannada'],['bengali','Bengali'],['marathi','Marathi']],
+  quality: [['360p','360p'],['480p','480p'],['720p','720p'],['1080p','1080p'],['4k','4K']],
+  season: Array.from({length: 10}, (_, i) => [String(i + 1), 'S' + (i + 1)])
+};
+const filters = {lang: new Set(), quality: new Set(), season: new Set()};
+let filtersDirty = false;
+
+function filterCount(){
+  return filters.lang.size + filters.quality.size + filters.season.size;
+}
+function filterParams(){
+  const parts = [];
+  for (const group of ['lang', 'quality', 'season'])
+    if (filters[group].size) parts.push(group + '=' + [...filters[group]].join(','));
+  return parts.length ? '&' + parts.join('&') : '';
+}
+function refreshFilterBadge(){
+  const n = filterCount();
+  $('filterBadge').hidden = !n;
+  $('filterBadge').textContent = n;
+  $('filterBtn').classList.toggle('on', !!n);
+}
+document.querySelectorAll('.chips').forEach(box => {
+  const group = box.dataset.group;
+  filterOptions[group].forEach(([key, label]) => {
+    const chip = document.createElement('button');
+    chip.type = 'button'; chip.className = 'chip'; chip.textContent = label;
+    chip.setAttribute('aria-pressed', 'false');
+    chip.onclick = () => {
+      const on = filters[group].has(key);
+      if (on) filters[group].delete(key); else filters[group].add(key);
+      chip.setAttribute('aria-pressed', on ? 'false' : 'true');
+      filtersDirty = true;
+      refreshFilterBadge();
+    };
+    box.append(chip);
+  });
+});
+function closeFilters(){
+  $('filterPanel').hidden = true;
+  $('filterBtn').setAttribute('aria-expanded', 'false');
+  if (filtersDirty && query) {  // re-run the current search with the new filters
+    next = ''; run++;
+    $('list').textContent = ''; $('more').hidden = true;
+    load();
+  }
+  filtersDirty = false;
+}
+$('filterBtn').onclick = () => {
+  const panel = $('filterPanel');
+  if (panel.hidden) {
+    panel.hidden = false;
+    $('filterBtn').setAttribute('aria-expanded', 'true');
+  } else closeFilters();
+};
+$('filterApply').onclick = closeFilters;
+$('filterClear').onclick = () => {
+  Object.values(filters).forEach(s => s.clear());
+  document.querySelectorAll('.chip').forEach(c => c.setAttribute('aria-pressed', 'false'));
+  filtersDirty = true;
+  refreshFilterBadge();
+};
 
 const selected = new Set();  // keeps selection order, survives new searches
 let sending = false;
