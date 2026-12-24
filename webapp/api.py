@@ -103,7 +103,6 @@ async def auth(request):
 
 
 def search_patterns(query):
-    """One regex per word. Punctuation is optional, so "Spider-Man" matches "Spider Man"."""
     patterns = []
     for word in query.split()[:8]:
         for mark in APOSTROPHES:
@@ -115,10 +114,6 @@ def search_patterns(query):
     return patterns
 
 
-# Search filters: group -> option key -> regex matched against the file name.
-# The client only sends keys (e.g. ?lang=hindi,malayalam&quality=1080p&season=1),
-# so no user input ever reaches the regex. Options inside a group are OR-ed,
-# groups are AND-ed with each other and with the search words.
 FILTERS = {
     "lang": {
         "english": r"(?<![a-z])(english|eng)(?![a-z])",
@@ -127,18 +122,18 @@ FILTERS = {
         "tamil": r"(?<![a-z])(tamil|tam)(?![a-z])",
         "telugu": r"(?<![a-z])(telugu|tel)(?![a-z])",
         "kannada": r"(?<![a-z])kannada(?![a-z])",
-        "bengali": r"(?<![a-z])bengali(?![a-z])",
-        "marathi": r"(?<![a-z])marathi(?![a-z])",
+        "dual": r"(?<![a-z])dual(?![a-z])",
+        "multi": r"(?<![a-z])multi(?![a-z])",
     },
     "quality": {
         "360p": r"(?<![0-9])360p",
         "480p": r"(?<![0-9])480p",
         "720p": r"(?<![0-9])720p",
         "1080p": r"(?<![0-9])1080p",
+        "2k": r"(?<![0-9])(1440p|2k)(?![a-z0-9])",
         "4k": r"(?<![a-z0-9])(2160p|4k|uhd)(?![a-z0-9])",
     },
     "season": {
-        # S01, S1E5, Season 1, Season.01 -- but S10 must not match season 1.
         str(n): rf"(?<![a-z0-9])(s0?{n}(?![0-9])|season[\W_]*0?{n}(?![0-9]))"
         for n in range(1, 11)
     },
@@ -154,7 +149,6 @@ async def search(request):
     if len(query) < 2:
         return web.json_response({"ok": True, "results": []})
 
-    # Partial, case-insensitive match: every word must appear in the file name.
     conditions = [{"file_name": re.compile(p, re.IGNORECASE)} for p in search_patterns(query)]
     if not conditions:
         return web.json_response({"ok": True, "results": []})
@@ -298,7 +292,7 @@ async def send_selected(request):
                 failed.append(i)
             finally:
                 _busy.discard(key)
-            await asyncio.sleep(1)  # Telegram allows about one message per second per chat
+            await asyncio.sleep(1)  
         return web.json_response({"ok": True, "sent": sent, "failed": failed, "expired": expired})
     except Exception:
         logger.exception("Bulk delivery to %s failed", uid)
