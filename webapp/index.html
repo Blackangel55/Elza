@@ -12,6 +12,20 @@
    These must stay after the auto rules above (same specificity, source order wins). */
 :root[data-theme-mode=light]{--bg:#fff;--alt:#f0f2f5;--card:#fff;--line:#dfe3e8;--text:#111;--muted:#707b84;color-scheme:light}
 :root[data-theme-mode=dark]{--bg:#17212b;--alt:#232e3c;--card:#17212b;--line:#303d4b;--text:#f5f5f5;--muted:#8a99a8;color-scheme:dark}
+/* Christmas: fixed festive palette (deep green, cranberry, gold) + snowfall + snow caps. */
+:root[data-theme-mode=christmas]{--bg:#0a2a1c;--alt:#123c28;--card:#0f3524;--line:#1d5c3d;--text:#fdf6e9;--muted:#b9d3c0;--btn:#c62828;--btntext:#fff;--accent:#f2c14e;--link:#f2c14e;color-scheme:dark}
+#snowfall{position:fixed;inset:0;pointer-events:none;z-index:5}
+:root[data-theme-mode=christmas] ul{padding-top:10px}
+:root[data-theme-mode=christmas] li,:root[data-theme-mode=christmas] .skeleton{position:relative;margin-bottom:16px}
+:root[data-theme-mode=christmas] li::before,:root[data-theme-mode=christmas] .skeleton::before{
+ content:"";position:absolute;left:6px;right:6px;top:-9px;height:16px;pointer-events:none;
+ background:
+  radial-gradient(circle at 10% 100%,#fff 8px,transparent 9px),
+  radial-gradient(circle at 30% 100%,#fff 12px,transparent 13px),
+  radial-gradient(circle at 52% 100%,#fff 9px,transparent 10px),
+  radial-gradient(circle at 74% 100%,#fff 13px,transparent 14px),
+  radial-gradient(circle at 92% 100%,#fff 8px,transparent 9px);
+ filter:drop-shadow(0 2px 2px rgba(0,0,0,.18))}
 *{box-sizing:border-box;margin:0}
 body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:var(--tg-viewport-stable-height,100vh);overflow-x:hidden;
  padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 12px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
@@ -104,6 +118,7 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
     <button type="button" role="menuitemradio" data-mode="auto" aria-checked="true">Auto (Telegram)<span class="tick">✓</span></button>
     <button type="button" role="menuitemradio" data-mode="light" aria-checked="false">Light<span class="tick">✓</span></button>
     <button type="button" role="menuitemradio" data-mode="dark" aria-checked="false">Dark<span class="tick">✓</span></button>
+    <button type="button" role="menuitemradio" data-mode="christmas" aria-checked="false">🎄 Christmas<span class="tick">✓</span></button>
    </div>
    </div>
   </div></header>
@@ -147,26 +162,82 @@ progress{display:block;width:100%;height:4px;margin-bottom:6px;accent-color:var(
 const tg = window.Telegram.WebApp, $ = id => document.getElementById(id);
 tg.ready(); tg.expand();
 
-const themeModes = ['auto', 'light', 'dark'];
+const themeModes = ['auto', 'light', 'dark', 'christmas'];
 let themeMode = 'auto';  // auto = follow the user's Telegram theme
-try {
-  const saved = localStorage.getItem('elza-theme');
-  if (themeModes.includes(saved)) themeMode = saved;
-} catch (e) {}
+let savedTheme = null;
+try { savedTheme = localStorage.getItem('elza-theme'); } catch (e) {}
+if (themeModes.includes(savedTheme)) {
+  themeMode = savedTheme;  // a chosen theme always wins
+} else {
+  const now = new Date();  // Christmas is the default Dec 24-26 if never chosen
+  if (now.getMonth() === 11 && now.getDate() >= 24 && now.getDate() <= 26)
+    themeMode = 'christmas';
+}
+
+let snow = null;
+function setSnowfall(on){
+  if (on && !snow && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const canvas = document.createElement('canvas');
+    canvas.id = 'snowfall';
+    document.body.append(canvas);
+    const ctx = canvas.getContext('2d');
+    let w, h, raf = 0;
+    function resize(){ w = canvas.width = innerWidth; h = canvas.height = innerHeight; }
+    resize();
+    const flakes = Array.from({length: Math.min(140, Math.floor(innerWidth / 6))}, () => ({
+      x: Math.random() * w, y: Math.random() * h,
+      r: 1 + Math.random() * 2.6,
+      speed: .4 + Math.random() * 1.1,
+      drift: Math.random() * Math.PI * 2,
+      sway: .3 + Math.random() * .8
+    }));
+    let last = performance.now();
+    function frame(now){
+      raf = requestAnimationFrame(frame);
+      if (document.hidden) { last = now; return; }
+      const dt = Math.min(50, now - last) / 16.7; last = now;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath();
+      for (const f of flakes) {
+        f.y += f.speed * dt;
+        f.drift += .008 * dt;
+        f.x += Math.sin(f.drift) * f.sway * dt * .4;
+        if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; }
+        if (f.x > w + 4) f.x = -4; else if (f.x < -4) f.x = w + 4;
+        ctx.moveTo(f.x + f.r, f.y);
+        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
+      }
+      ctx.fill();
+    }
+    raf = requestAnimationFrame(frame);
+    addEventListener('resize', resize);
+    snow = {stop(){
+      cancelAnimationFrame(raf);
+      removeEventListener('resize', resize);
+      canvas.remove();
+    }};
+  } else if (!on && snow) {
+    snow.stop(); snow = null;
+  }
+}
 
 function applyTheme(){
   const root = document.documentElement;
-  const effective = themeMode === 'auto' ? (tg.colorScheme || 'light') : themeMode;
+  const effective = themeMode === 'auto' ? (tg.colorScheme || 'light')
+    : themeMode === 'christmas' ? 'dark' : themeMode;
   root.dataset.themeMode = themeMode;
   root.dataset.theme = effective;  // picks fallbacks; Telegram updates its own CSS variables
   if (tg.isVersionAtLeast('6.1')) {
     // Hex header colours need 6.9+; older clients only accept the theme keys.
-    const header = themeMode === 'auto' || !tg.isVersionAtLeast('6.9')
-      ? 'bg_color' : (effective === 'dark' ? '#17212b' : '#ffffff');
+    const header = themeMode === 'auto' || !tg.isVersionAtLeast('6.9') ? 'bg_color'
+      : themeMode === 'christmas' ? '#0a2a1c'
+      : effective === 'dark' ? '#17212b' : '#ffffff';
     try { tg.setHeaderColor(header); tg.setBackgroundColor(header); } catch (e) {}
   }
   document.querySelectorAll('#themeMenu button').forEach(b =>
     b.setAttribute('aria-checked', b.dataset.mode === themeMode ? 'true' : 'false'));
+  setSnowfall(themeMode === 'christmas');
 }
 applyTheme();
 tg.onEvent('themeChanged', () => { if (themeMode === 'auto') applyTheme(); });
