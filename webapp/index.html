@@ -12,20 +12,24 @@
    These must stay after the auto rules above (same specificity, source order wins). */
 :root[data-theme-mode=light]{--bg:#fff;--alt:#f0f2f5;--card:#fff;--line:#dfe3e8;--text:#111;--muted:#707b84;color-scheme:light}
 :root[data-theme-mode=dark]{--bg:#17212b;--alt:#232e3c;--card:#17212b;--line:#303d4b;--text:#f5f5f5;--muted:#8a99a8;color-scheme:dark}
-/* Christmas: fixed festive palette (deep green, cranberry, gold) + snowfall + snow caps. */
-:root[data-theme-mode=christmas]{--bg:#0a2a1c;--alt:#123c28;--card:#0f3524;--line:#1d5c3d;--text:#fdf6e9;--muted:#b9d3c0;--btn:#c62828;--btntext:#fff;--accent:#f2c14e;--link:#f2c14e;color-scheme:dark}
-#snowfall{position:fixed;inset:0;pointer-events:none;z-index:5}
-:root[data-theme-mode=christmas] ul{padding-top:10px}
-:root[data-theme-mode=christmas] li,:root[data-theme-mode=christmas] .skeleton{position:relative;margin-bottom:16px}
-:root[data-theme-mode=christmas] li::before,:root[data-theme-mode=christmas] .skeleton::before{
- content:"";position:absolute;left:6px;right:6px;top:-9px;height:16px;pointer-events:none;
- background:
-  radial-gradient(circle at 10% 100%,#fff 8px,transparent 9px),
-  radial-gradient(circle at 30% 100%,#fff 12px,transparent 13px),
-  radial-gradient(circle at 52% 100%,#fff 9px,transparent 10px),
-  radial-gradient(circle at 74% 100%,#fff 13px,transparent 14px),
-  radial-gradient(circle at 92% 100%,#fff 8px,transparent 9px);
- filter:drop-shadow(0 2px 2px rgba(0,0,0,.18))}
+/* Christmas: a snowy night. Midnight blue, warm lamp gold, holly red. */
+:root[data-theme-mode=christmas]{--bg:#071225;--alt:rgba(30,50,82,.82);--card:rgba(13,27,50,.88);--line:rgba(170,200,240,.2);--text:#f4f7fc;--muted:#a9bbd6;--btn:#b3202a;--btntext:#fff;--accent:#ffcf7a;--link:#ffcf7a;color-scheme:dark}
+#scene,#snowfall{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+#scene{z-index:-1}#snowfall{z-index:5}
+#garland{display:block;width:100%;height:36px;overflow:visible;fill:none;stroke:none}
+#garland .wire{stroke:#2f5a44;stroke-width:2}
+#garland .bulb{fill:var(--c);filter:drop-shadow(0 0 4px var(--c)) drop-shadow(0 0 9px var(--c));animation:twinkle 2.4s ease-in-out infinite alternate}
+@keyframes twinkle{to{opacity:.45}}
+[data-theme-mode=christmas] h1{font:700 24px/1.2 Georgia,"Times New Roman",serif;text-shadow:0 0 14px rgba(255,207,122,.45)}
+[data-theme-mode=christmas] header>span{background:radial-gradient(circle at 35% 30%,#ef5b5b,#8e1119 75%);box-shadow:0 0 18px rgba(255,90,90,.45)}
+[data-theme-mode=christmas] button#go,[data-theme-mode=christmas] .row button,[data-theme-mode=christmas] #send{background:linear-gradient(#cf2f39,#951822);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 3px 10px rgba(0,0,0,.35)}
+[data-theme-mode=christmas] .search{border-color:var(--line)}
+[data-theme-mode=christmas] .search:focus-within{border-color:var(--accent);box-shadow:0 0 16px rgba(255,207,122,.25)}
+[data-theme-mode=christmas] ul{padding-top:12px}
+[data-theme-mode=christmas] li,[data-theme-mode=christmas] .skeleton{position:relative;margin-bottom:18px;box-shadow:0 8px 20px rgba(0,0,0,.35)}
+[data-theme-mode=christmas] li.selected{box-shadow:0 0 0 1px var(--accent),0 0 18px rgba(255,207,122,.35)}
+/* uneven snow lying on top of each card */
+[data-theme-mode=christmas] li::before,[data-theme-mode=christmas] .skeleton::before{content:"";position:absolute;left:4px;right:4px;top:-7px;height:18px;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 18' preserveAspectRatio='none'%3E%3Cpath fill='%23eef5ff' d='M0 9C8 2 25 1 40 5S70 0 98 3s36 6 62 2 44-5 66 0 40-3 58 0 24 4 16 7c-9 2-14-1-24 0-6 1-5 6-10 6s-3-6-12-6c-22-2-40 2-62 0-10 0-8 4-13 4s-4-4-14-4c-30-2-52 3-84 0-8 0-7 5-12 5s-4-5-14-5C10 11 2 13 0 9Z'/%3E%3C/svg%3E") 0 0/100% 100% no-repeat;filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
 *{box-sizing:border-box;margin:0}
 body{font:15px/1.45 system-ui,sans-serif;color:var(--text);background:var(--bg);min-height:var(--tg-viewport-stable-height,100vh);overflow-x:hidden;
  padding:calc(var(--tg-safe-area-inset-top,0px) + var(--tg-content-safe-area-inset-top,0px)) 12px calc(20px + var(--tg-safe-area-inset-bottom,env(safe-area-inset-bottom,0px)))}
@@ -174,51 +178,103 @@ if (themeModes.includes(savedTheme)) {
     themeMode = 'christmas';
 }
 
-let snow = null;
-function setSnowfall(on){
-  if (on && !snow && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const canvas = document.createElement('canvas');
-    canvas.id = 'snowfall';
-    document.body.append(canvas);
-    const ctx = canvas.getContext('2d');
-    let w, h, raf = 0;
-    function resize(){ w = canvas.width = innerWidth; h = canvas.height = innerHeight; }
-    resize();
-    const flakes = Array.from({length: Math.min(140, Math.floor(innerWidth / 6))}, () => ({
-      x: Math.random() * w, y: Math.random() * h,
-      r: 1 + Math.random() * 2.6,
-      speed: .4 + Math.random() * 1.1,
-      drift: Math.random() * Math.PI * 2,
-      sway: .3 + Math.random() * .8
-    }));
-    let last = performance.now();
-    function frame(now){
-      raf = requestAnimationFrame(frame);
-      if (document.hidden) { last = now; return; }
-      const dt = Math.min(50, now - last) / 16.7; last = now;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = 'rgba(255,255,255,.9)';
-      ctx.beginPath();
-      for (const f of flakes) {
-        f.y += f.speed * dt;
-        f.drift += .008 * dt;
-        f.x += Math.sin(f.drift) * f.sway * dt * .4;
-        if (f.y > h + 4) { f.y = -4; f.x = Math.random() * w; }
-        if (f.x > w + 4) f.x = -4; else if (f.x < -4) f.x = w + 4;
-        ctx.moveTo(f.x + f.r, f.y);
-        ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2);
-      }
-      ctx.fill();
+let festive = null;
+
+// Paints the still backdrop: sky, stars, moon, two rows of pines and snowy ground.
+function paintScene(canvas){
+  const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, 2);
+  canvas.width = w * d; canvas.height = h * d;
+  const c = canvas.getContext('2d'); c.scale(d, d);
+  let seed = 25;  // same picture after every resize
+  const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+  const grad = (y0, y1, a, b) => { const g = c.createLinearGradient(0, y0, 0, y1); g.addColorStop(0, a); g.addColorStop(1, b); return g; };
+  const dot = (x, y, r, fill) => { c.fillStyle = fill; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  c.fillStyle = grad(0, h, '#040a18', '#19345c'); c.fillRect(0, 0, w, h);
+  for (let i = 0; i < 130; i++) dot(rnd() * w, rnd() * h * .65, rnd() * 1.1 + .2, `rgba(255,255,255,${.2 + rnd() * .6})`);
+  const mx = w * .7, my = h * .1, glow = c.createRadialGradient(mx, my, 14, mx, my, 90);
+  glow.addColorStop(0, 'rgba(210,228,255,.35)'); glow.addColorStop(1, 'rgba(210,228,255,0)');
+  dot(mx, my, 90, glow); dot(mx, my, 20, '#e9f0fb');
+  dot(mx - 6, my - 4, 4, '#d3ddee'); dot(mx + 7, my + 6, 3, '#d3ddee');
+  function pine(x, base, size, colour, snow){
+    for (let i = 0; i < 5; i++) {
+      const top = base - size + i * size * .16, low = top + size * .34, half = size * (.09 + i * .045);
+      c.fillStyle = colour; c.beginPath(); c.moveTo(x, top);
+      c.lineTo(x + half, low); c.quadraticCurveTo(x, low - size * .05, x - half, low); c.fill();
+      c.strokeStyle = snow; c.lineWidth = 1.5; c.beginPath();
+      c.moveTo(x - half * .55, top + size * .19); c.lineTo(x, top); c.lineTo(x + half * .55, top + size * .19); c.stroke();
     }
-    raf = requestAnimationFrame(frame);
+  }
+  for (let x = 0; x < w + 30; x += 24) pine(x + rnd() * 14, h - 55, 60 + rnd() * 55, '#10294a', 'rgba(190,212,245,.25)');
+  for (let x = -10; x < w + 40; x += 62) pine(x + rnd() * 30, h - 25, 90 + rnd() * 80, '#081b2b', 'rgba(230,240,255,.55)');
+  c.fillStyle = grad(h - 60, h, '#c9d9f0', '#6f89b0');
+  c.beginPath(); c.moveTo(0, h); c.lineTo(0, h - 38);
+  c.bezierCurveTo(w * .25, h - 70, w * .45, h - 8, w * .68, h - 30);
+  c.quadraticCurveTo(w * .85, h - 52, w, h - 34); c.lineTo(w, h); c.fill();
+}
+
+// A sagging wire with coloured bulbs above the header.
+function makeGarland(){
+  const colours = ['#ff4d4d', '#ffcf5a', '#4fd67a', '#5aa9ff'];
+  let wire = '', bulbs = '';
+  for (let i = 0; i < 4; i++) {
+    const x = i * 90;
+    wire += `M${x} 4Q${x + 45} 30 ${x + 90} 4`;
+    [.2, .5, .8].forEach((t, j) => {
+      const n = i * 3 + j, bx = x + 90 * t, by = 4 + 52 * t * (1 - t);
+      bulbs += `<ellipse class="bulb" cx="${bx}" cy="${by + 7}" rx="3.5" ry="5.5" style="--c:${colours[n % 4]};animation-delay:-${n * .7 % 2.4}s"/>`;
+    });
+  }
+  const box = document.createElement('div');
+  box.innerHTML = `<svg id="garland" viewBox="0 0 360 36" preserveAspectRatio="xMidYMin meet" aria-hidden="true" style="width:100%;height:auto;max-height:52px"><path class="wire" d="${wire}"/>${bulbs}</svg>`;
+  return box.firstChild;
+}
+
+function setFestive(on){
+  if (on && !festive) {
+    const scene = document.createElement('canvas'); scene.id = 'scene';
+    const garland = makeGarland();
+    document.body.prepend(scene);
+    document.querySelector('main').prepend(garland);
+    const parts = [scene, garland];
+    let raf = 0, canvas = null, w, h, flakes = [];
+    function resize(){
+      paintScene(scene);
+      w = innerWidth; h = innerHeight;
+      if (canvas) { canvas.width = w; canvas.height = h; }
+    }
+    if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      canvas = document.createElement('canvas'); canvas.id = 'snowfall';
+      document.body.append(canvas); parts.push(canvas);
+    }
+    resize();
     addEventListener('resize', resize);
-    snow = {stop(){
+    if (canvas) {
+      const ctx = canvas.getContext('2d');
+      // depth 0..1: near flakes are bigger, faster and brighter than far ones
+      flakes = Array.from({length: Math.min(110, Math.floor(w / 4))}, () => ({
+        x: Math.random() * w, y: Math.random() * h, z: Math.random() ** 2, phase: Math.random() * 7}));
+      let last = performance.now();
+      raf = requestAnimationFrame(function frame(now){
+        raf = requestAnimationFrame(frame);
+        const dt = Math.min(50, now - last) / 16.7; last = now;
+        ctx.clearRect(0, 0, w, h);
+        for (const f of flakes) {
+          f.y += (.3 + f.z * 1.4) * dt;
+          f.x += (Math.sin(now / 1400 + f.phase) * .35 + .12) * (.4 + f.z) * dt;
+          if (f.y > h + 5) { f.y = -5; f.x = Math.random() * w; }
+          if (f.x > w + 5) f.x = -5; else if (f.x < -5) f.x = w + 5;
+          ctx.fillStyle = `rgba(240,247,255,${.35 + f.z * .5})`;
+          ctx.beginPath(); ctx.arc(f.x, f.y, .7 + f.z * 2.6, 0, 7); ctx.fill();
+        }
+      });
+    }
+    festive = {stop(){
       cancelAnimationFrame(raf);
       removeEventListener('resize', resize);
-      canvas.remove();
+      parts.forEach(el => el.remove());
     }};
-  } else if (!on && snow) {
-    snow.stop(); snow = null;
+  } else if (!on && festive) {
+    festive.stop(); festive = null;
   }
 }
 
@@ -231,13 +287,13 @@ function applyTheme(){
   if (tg.isVersionAtLeast('6.1')) {
     // Hex header colours need 6.9+; older clients only accept the theme keys.
     const header = themeMode === 'auto' || !tg.isVersionAtLeast('6.9') ? 'bg_color'
-      : themeMode === 'christmas' ? '#0a2a1c'
+      : themeMode === 'christmas' ? '#040a18'
       : effective === 'dark' ? '#17212b' : '#ffffff';
     try { tg.setHeaderColor(header); tg.setBackgroundColor(header); } catch (e) {}
   }
   document.querySelectorAll('#themeMenu button').forEach(b =>
     b.setAttribute('aria-checked', b.dataset.mode === themeMode ? 'true' : 'false'));
-  setSnowfall(themeMode === 'christmas');
+  setFestive(themeMode === 'christmas');
 }
 applyTheme();
 tg.onEvent('themeChanged', () => { if (themeMode === 'auto') applyTheme(); });
