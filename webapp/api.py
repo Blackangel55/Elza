@@ -12,7 +12,7 @@ from info import ADMINS, BOT_TOKEN, FQDN, MULTIPLE_DB, DELETE_TIME, LOG_CHANNEL
 from Script import script
 from utils import temp, get_size, get_time
 from Lucia.Bot import SilentX
-from database.ia_filterdb import Media, Media2, get_file_details, SPECIAL_CHARS_PATTERN
+from database.ia_filterdb import Media, Media2, get_file_details, SPECIAL_CHARS_PATTERN, loose_patterns
 from database.users_chats_db import db
 from file_sender import send_file, needs_join, _schedule, _delete_later
 
@@ -216,6 +216,7 @@ async def search(request):
     conditions = [{"file_name": re.compile(p, re.IGNORECASE)} for p in search_patterns(query)]
     if not conditions:
         return web.json_response({"ok": True, "results": []})
+    typed = list(conditions)
     for group, options in FILTERS.items():
         chosen = [options[key] for key in request.query.get(group, "").split(",")
                   if key in options]
@@ -224,12 +225,21 @@ async def search(request):
     record_usage(user, "searches")
     try:
         models = [Media, Media2] if MULTIPLE_DB else [Media]
-        # offset is "n" per database, e.g. "30,0"
-        offsets = [max(int(x), 0) for x in request.query.get("offset", "0,0").split(",")] + [0]
+        # Pass 1: words as typed. Pass 2: the same words split differently, minus pass 1.
+        passes = [(model, {"$and": conditions}) for model in models]
+        loose = loose_patterns(query)
+        if loose:
+            extra = [{"file_name": re.compile(p, re.IGNORECASE)} for p in loose]
+            extra += conditions[len(typed):]  # keep the language/quality/season filters
+            other = {"$and": extra, "$nor": [{"$and": conditions}]}
+            passes += [(model, other) for model in models]
+        # offset is "n" per pass, e.g. "30,0,0,0"
+        offsets = [max(int(x), 0) for x in request.query.get("offset", "").split(",") if x]
+        offsets += [0] * (len(passes) - len(offsets))
         files, more = [], False
-        for n, model in enumerate(models):
+        for n, (model, where) in enumerate(passes):
             room = PAGE_SIZE - len(files)
-            cursor = model.find({"$and": conditions}).sort("$natural", -1).skip(offsets[n]).limit(room + 1)
+            cursor = model.find(where).sort("$natural", -1).skip(offsets[n]).limit(room + 1)
             batch = await cursor.to_list(length=room + 1)  # one extra shows if there is more
             files += batch[:room]
             offsets[n] += len(batch[:room])
@@ -242,7 +252,7 @@ async def search(request):
     results = [{"id": make_token(user["id"], f.file_id), "name": f.file_name,
                 "size": get_size(f.file_size)} for f in files]
     return web.json_response({"ok": True, "results": results,
-                              "next": ",".join(map(str, offsets[:2])) if more else ""})
+                              "next": ",".join(map(str, offsets[:len(passes)])) if more else ""})
 
 
 @routes.post("/api/get-file")

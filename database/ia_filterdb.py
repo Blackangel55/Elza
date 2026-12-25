@@ -121,6 +121,19 @@ def get_compiled_regex(query: str):
         logger.error(f"Regex compilation error for '{query}': {e}")
         return None
 
+def loose_patterns(query):
+    """One regex per word, letting long words be split anywhere: "AakasamLo" finds "Aakasam Lo".
+    Each must start at a word boundary. Returns [] if no word is long enough to need it."""
+    patterns, long_word = [], False
+    for word in query.split()[:8]:
+        chars = [c for c in word if not SPECIAL_CHARS_PATTERN.match(c) and c not in "'\u2019"]
+        if not chars:
+            continue
+        long_word = long_word or len(chars) >= 5
+        gap = r'[\W_]*' if len(chars) >= 5 else ''
+        patterns.append(r'(?<![a-zA-Z0-9])' + gap.join(map(re.escape, chars)))
+    return patterns if long_word else []
+
 @instance.register
 class Media(Document):
     file_id = fields.StrField(attribute='_id')
@@ -267,68 +280,62 @@ async def get_search_results(chat_id, query, file_type=None, max_results=10, off
     if query_no_special and query_no_special not in search_queries:
         search_queries.append(query_no_special)
 
-    files = []
-    total_results = 0
-    next_offset = ''
-    
-    for idx, search_query in enumerate(search_queries, 1):
-        if not search_query:
-            continue
-            
-        logger.info(f"🔍 Search attempt {idx}/{len(search_queries)}: '{search_query}'")
-        
-        regex = get_compiled_regex(search_query)
-        if not regex:
-            logger.warning(f"Failed to compile regex for: '{search_query}'")
-            continue
+    models = [Media, Media2] if MULTIPLE_DB else [Media]
 
-        if USE_CAPTION_FILTER:
-            filter_query = {'$or': [{'file_name': regex}, {'caption': regex}]}
-        else:
-            filter_query = {'file_name': regex}
-        
+    def make_filter(pattern):
+        fields_ = ['file_name', 'caption'] if USE_CAPTION_FILTER else ['file_name']
+        return {'$or': [{field: pattern} for field in fields_]}
+
+    async def count(filter_query):
+        return await asyncio.gather(*(m.count_documents(filter_query) for m in models))
+
+    # 1. The query as typed (with the punctuation fallbacks): the first attempt that has files.
+    strict, strict_counts = None, []
+    for search_query in search_queries:
+        regex = get_compiled_regex(search_query) if search_query else None
+        if not regex:
+            continue
+        filter_query = make_filter(regex)
         if file_type:
             filter_query['file_type'] = file_type
-
-        if MULTIPLE_DB:
-            total_results_task1 = Media.count_documents(filter_query)
-            total_results_task2 = Media2.count_documents(filter_query)
-            
-            cursor1 = Media.find(filter_query, projection).sort('$natural', -1).skip(offset).limit(max_results)
-            cursor2 = Media2.find(filter_query, projection).sort('$natural', -1).skip(offset).limit(max_results)
-            
-            results = await asyncio.gather(
-                total_results_task1,
-                total_results_task2,
-                cursor1.to_list(length=max_results),
-                cursor2.to_list(length=max_results)
-            )
-            
-            total_results = results[0] + results[1]
-            files1 = results[2]
-            files2 = results[3]
-            
-            files = (files1 + files2)[:max_results]
-        else:
-            total_results = await Media.count_documents(filter_query)
-            cursor1 = Media.find(filter_query, projection).sort('$natural', -1).skip(offset).limit(max_results)
-            files = await cursor1.to_list(length=max_results)
-        
-        if files:
-            logger.info(f"✅ Found {len(files)} results with query: '{search_query}' (attempt {idx})")
+        counts = await count(filter_query)
+        if sum(counts):
+            strict, strict_counts = filter_query, counts
             break
-        else:
-            logger.info(f"❌ No results for: '{search_query}'")
-    
+
+    # 2. Also files where a word is split or joined differently ("AakasamLo" / "Aakasam Lo").
+    sources = [(m, strict, n) for m, n in zip(models, strict_counts)]
+    patterns = loose_patterns(original_query)
+    if patterns:
+        conditions = [make_filter(re.compile(p, re.IGNORECASE)) for p in patterns]
+        loose = {'$and': conditions}
+        if file_type:
+            loose['file_type'] = file_type
+        if strict:
+            loose['$nor'] = [strict]  # never list a file twice
+        sources += [(m, loose, n) for m, n in zip(models, await count(loose))]
+
+    # One page over all sources in order: typed matches first, then the others.
+    files, skip = [], offset
+    total_results = sum(n for _, _, n in sources)
+    for model, filter_query, n in sources:
+        if len(files) >= max_results:
+            break
+        if skip >= n:
+            skip -= n
+            continue
+        room = max_results - len(files)
+        cursor = model.find(filter_query, projection).sort('$natural', -1).skip(skip).limit(room)
+        files += await cursor.to_list(length=room)
+        skip = 0
+
     next_offset = offset + len(files)
-    if next_offset >= total_results:
+    if not files or next_offset >= total_results:
         next_offset = ''
-    
+
     result = (files, next_offset, total_results)
-    
     if files:
         search_cache.set(cache_key, result)
-    
     return result
 
 async def get_bad_files(query, file_type=None):
